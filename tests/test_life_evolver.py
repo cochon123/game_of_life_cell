@@ -1,0 +1,117 @@
+import random
+import unittest
+
+from life_evolver.evolution import evolvable_offsets
+from life_evolver.genome import Genome, circular_offsets
+from life_evolver.life import step
+from life_evolver.simulation import (
+    ChallengeConfig,
+    entity_origin,
+    evaluate_genome,
+    initial_live_cells,
+    stable_core,
+)
+
+
+class LifeRuleTests(unittest.TestCase):
+    def test_blinker_oscillates(self):
+        vertical = frozenset({(2, 1), (2, 2), (2, 3)})
+        horizontal = frozenset({(1, 2), (2, 2), (3, 2)})
+        self.assertEqual(step(vertical, width=5, height=5), horizontal)
+        self.assertEqual(step(horizontal, width=5, height=5), vertical)
+
+
+class GenomeTests(unittest.TestCase):
+    def test_circular_offsets_fit_requested_box(self):
+        offsets = circular_offsets(50)
+        self.assertTrue(offsets)
+        self.assertTrue(all(0 <= x < 50 and 0 <= y < 50 for x, y in offsets))
+
+    def test_mutation_keeps_cells_inside_circle_offsets(self):
+        rng = random.Random(1)
+        offsets = circular_offsets(10)
+        genome = Genome.random(offsets, density=0.5, rng=rng)
+        mutated = genome.mutate(offsets, mutation_rate=1.0, rng=rng)
+        self.assertTrue(mutated.cells <= set(offsets))
+
+    def test_evolvable_offsets_exclude_protected_core_buffer(self):
+        config = ChallengeConfig(
+            iterations=1,
+            arena_width=40,
+            arena_height=40,
+            entity_diameter=10,
+        )
+        entity_left, entity_top = entity_origin(config)
+        forbidden = {
+            (x + dx - entity_left, y + dy - entity_top)
+            for x, y in stable_core(config)
+            for dx in (-1, 0, 1)
+            for dy in (-1, 0, 1)
+        }
+        self.assertFalse(set(evolvable_offsets(config)) & forbidden)
+
+
+class EvaluationTests(unittest.TestCase):
+    def test_evaluation_returns_finite_result(self):
+        rng = random.Random(2)
+        offsets = circular_offsets(20)
+        genome = Genome.random(offsets, density=0.2, rng=rng)
+        config = ChallengeConfig(
+            iterations=25,
+            arena_width=80,
+            arena_height=60,
+            entity_diameter=20,
+            glider_period=10,
+        )
+        result = evaluate_genome(genome, config)
+        self.assertGreaterEqual(result.survived_iterations, 0)
+        self.assertIsInstance(result.fitness, float)
+
+    def test_initial_state_includes_protected_stable_core(self):
+        config = ChallengeConfig(
+            iterations=1,
+            arena_width=40,
+            arena_height=40,
+            entity_diameter=10,
+        )
+        live_cells = initial_live_cells(Genome(frozenset()), config)
+        self.assertTrue(stable_core(config) <= live_cells)
+
+    def test_core_modification_fails_simulation(self):
+        config = ChallengeConfig(
+            iterations=5,
+            arena_width=40,
+            arena_height=40,
+            entity_diameter=10,
+            glider_period=99,
+            max_outside_ratio=1.0,
+        )
+        entity_left, entity_top = entity_origin(config)
+        disruptive_cells = {
+            (entity_left + 3, entity_top + 4),
+            (entity_left + 3, entity_top + 5),
+            (entity_left + 3, entity_top + 6),
+        }
+        genome = Genome(
+            frozenset((x - entity_left, y - entity_top) for x, y in disruptive_cells)
+        )
+        result = evaluate_genome(genome, config)
+        self.assertTrue(result.failed)
+        self.assertEqual(result.failure_reason, "stable_core_modified")
+
+    def test_outside_ratio_fails_simulation(self):
+        config = ChallengeConfig(
+            iterations=1,
+            arena_width=40,
+            arena_height=40,
+            entity_diameter=10,
+            glider_period=99,
+            max_outside_ratio=0.1,
+        )
+        result = evaluate_genome(Genome(frozenset()), config)
+        self.assertTrue(result.failed)
+        self.assertEqual(result.failure_reason, "outside_ratio_exceeded")
+
+
+if __name__ == "__main__":
+    unittest.main()
