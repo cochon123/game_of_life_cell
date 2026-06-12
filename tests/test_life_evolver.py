@@ -1,6 +1,7 @@
 import random
 import unittest
 
+import life_evolver.simulation as simulation
 from life_evolver.evolution import evolvable_offsets
 from life_evolver.genome import Genome, circular_offsets
 from life_evolver.life import step
@@ -111,6 +112,52 @@ class EvaluationTests(unittest.TestCase):
         result = evaluate_genome(Genome(frozenset()), config)
         self.assertTrue(result.failed)
         self.assertEqual(result.failure_reason, "outside_ratio_exceeded")
+
+    def test_compiled_evaluation_matches_python_evaluation(self):
+        if simulation.evaluate_compiled is None:
+            self.skipTest("compiled evaluator unavailable")
+
+        rng = random.Random(3)
+        offsets = circular_offsets(16)
+        genomes = [
+            Genome(frozenset()),
+            Genome.random(offsets, density=0.18, rng=rng),
+        ]
+        configs = [
+            ChallengeConfig(
+                iterations=20,
+                arena_width=50,
+                arena_height=40,
+                entity_diameter=16,
+                glider_period=7,
+                max_outside_ratio=1.0,
+                max_live_cells=10_000,
+            ),
+            ChallengeConfig(
+                iterations=20,
+                arena_width=50,
+                arena_height=40,
+                entity_diameter=16,
+                glider_period=0,
+                max_outside_ratio=1.0,
+                max_live_cells=10_000,
+            ),
+        ]
+
+        for genome in genomes:
+            for config in configs:
+                compiled_result = evaluate_genome(genome, config)
+                compiled_evaluator = simulation.evaluate_compiled
+                simulation.evaluate_compiled = None
+                try:
+                    python_result = evaluate_genome(genome, config)
+                finally:
+                    simulation.evaluate_compiled = compiled_evaluator
+
+                self.assertEqual(
+                    compiled_result.to_dict(),
+                    python_result.to_dict(),
+                )
 
 
 if __name__ == "__main__":

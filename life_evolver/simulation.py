@@ -5,6 +5,19 @@ from dataclasses import dataclass
 from .genome import Genome
 from .life import Cell, render, step
 
+try:
+    from .compiled import (
+        FAILURE_MAX_LIVE_CELLS_EXCEEDED,
+        FAILURE_OUTSIDE_RATIO_EXCEEDED,
+        FAILURE_STABLE_CORE_MODIFIED,
+        evaluate_compiled,
+    )
+except ImportError:  # pragma: no cover - exercised only when optional deps are absent.
+    evaluate_compiled = None
+    FAILURE_MAX_LIVE_CELLS_EXCEEDED = 3
+    FAILURE_OUTSIDE_RATIO_EXCEEDED = 2
+    FAILURE_STABLE_CORE_MODIFIED = 1
+
 
 @dataclass(frozen=True)
 class ChallengeConfig:
@@ -58,6 +71,9 @@ class EvaluationResult:
 
 
 def evaluate_genome(genome: Genome, config: ChallengeConfig) -> EvaluationResult:
+    if config.render_every == 0 and evaluate_compiled is not None:
+        return _evaluate_genome_compiled(genome, config)
+
     entity_left, entity_top = entity_origin(config)
     entity_zone = entity_square(config)
     protected_core = stable_core(config)
@@ -118,6 +134,59 @@ def evaluate_genome(genome: Genome, config: ChallengeConfig) -> EvaluationResult
         failure_reason=failure_reason,
         outside_ratio=outside_ratio,
     )
+
+
+def _evaluate_genome_compiled(genome: Genome, config: ChallengeConfig) -> EvaluationResult:
+    (
+        survived_iterations,
+        final_entity_cells,
+        max_entity_cells,
+        escaped_cells,
+        total_live_cells,
+        failure_code,
+        outside_ratio,
+    ) = evaluate_compiled(
+        genome.cells,
+        config.iterations,
+        config.arena_width,
+        config.arena_height,
+        config.entity_diameter,
+        config.glider_period,
+        config.max_live_cells,
+        config.max_outside_ratio,
+    )
+    failed = failure_code != 0
+    failure_reason = _compiled_failure_reason(failure_code)
+    fitness = _fitness(
+        survived_iterations=survived_iterations,
+        final_entity_cells=final_entity_cells,
+        max_entity_cells=max_entity_cells,
+        escaped_cells=escaped_cells,
+        total_live_cells=total_live_cells,
+        target_iterations=config.iterations,
+        failed=failed,
+    )
+    return EvaluationResult(
+        fitness=fitness,
+        survived_iterations=survived_iterations,
+        final_entity_cells=final_entity_cells,
+        max_entity_cells=max_entity_cells,
+        escaped_cells=escaped_cells,
+        total_live_cells=total_live_cells,
+        failed=failed,
+        failure_reason=failure_reason,
+        outside_ratio=outside_ratio,
+    )
+
+
+def _compiled_failure_reason(failure_code: int) -> str:
+    if failure_code == FAILURE_STABLE_CORE_MODIFIED:
+        return "stable_core_modified"
+    if failure_code == FAILURE_OUTSIDE_RATIO_EXCEEDED:
+        return "outside_ratio_exceeded"
+    if failure_code == FAILURE_MAX_LIVE_CELLS_EXCEEDED:
+        return "max_live_cells_exceeded"
+    return ""
 
 
 def _fitness(
@@ -185,7 +254,7 @@ def advance_once(
     iteration: int,
     config: ChallengeConfig,
 ) -> frozenset[Cell]:
-    if iteration % config.glider_period == 0:
+    if config.glider_period and iteration % config.glider_period == 0:
         live_cells = live_cells | _attacking_glider(
             x=4,
             y=_glider_lane(iteration, config),

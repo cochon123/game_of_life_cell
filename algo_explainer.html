@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evolution des entites - explication interactive</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #151617;
+      --panel: #202326;
+      --panel-2: #292d31;
+      --line: #3a4046;
+      --text: #f1f0e8;
+      --muted: #b9b5aa;
+      --green: #62c370;
+      --cyan: #52b6d8;
+      --yellow: #f1c453;
+      --red: #e66b5b;
+      --violet: #9c7be8;
+      --cell: #dcead3;
+      --core: #f5d44e;
+      --enemy: #ec6b5f;
+      --empty: #101214;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(180deg, rgba(82, 182, 216, 0.08), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .app {
+      width: min(1180px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 28px 0 36px;
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: end;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0;
+      max-width: 820px;
+      font-size: clamp(2rem, 4.6vw, 4.4rem);
+      line-height: 0.95;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      max-width: 760px;
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.5;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      background: rgba(32, 35, 38, 0.78);
+      border-radius: 999px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.75fr);
+      gap: 22px;
+      margin-top: 24px;
+      align-items: start;
+    }
+
+    .workspace {
+      display: grid;
+      gap: 14px;
+    }
+
+    .stage {
+      background: #0f1112;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--empty);
+      image-rendering: pixelated;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .control {
+      min-height: 76px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 8px;
+    }
+
+    label {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin-top: 13px;
+      accent-color: var(--cyan);
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      min-height: 42px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0 14px;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--green);
+      border-color: color-mix(in srgb, var(--green), black 22%);
+      color: #08110b;
+      font-weight: 750;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid rgba(82, 182, 216, 0.45);
+      outline-offset: 2px;
+    }
+
+    .side {
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      background: rgba(32, 35, 38, 0.92);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .panel h2,
+    .panel h3 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat {
+      min-height: 82px;
+      border: 1px solid var(--line);
+      background: #181b1e;
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.5rem;
+      line-height: 1;
+    }
+
+    .stat span {
+      display: block;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.3;
+    }
+
+    .story {
+      display: grid;
+      gap: 10px;
+    }
+
+    .step {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      padding: 11px;
+      border: 1px solid var(--line);
+      background: #181b1e;
+      border-radius: 8px;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+
+    .step b {
+      color: var(--text);
+    }
+
+    .dot {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      color: #111;
+      font-weight: 800;
+      background: var(--yellow);
+    }
+
+    .population {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mini {
+      position: relative;
+      aspect-ratio: 1;
+      border: 1px solid var(--line);
+      background: #111315;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .mini canvas {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: 1;
+    }
+
+    .mini.best {
+      border-color: var(--green);
+      box-shadow: 0 0 0 2px rgba(98, 195, 112, 0.18);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .key {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      background: var(--cell);
+    }
+
+    .swatch.core {
+      background: var(--core);
+    }
+
+    .swatch.enemy {
+      background: var(--enemy);
+    }
+
+    .swatch.safe {
+      background: var(--green);
+    }
+
+    .formula {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .formula code {
+      color: var(--text);
+      background: #101214;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px 5px;
+    }
+
+    @media (max-width: 900px) {
+      header,
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        width: min(100% - 20px, 1180px);
+        padding-top: 18px;
+      }
+
+      .controls,
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .population {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      h1 {
+        font-size: 2.25rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>Comment l'entite devient meilleure avec le temps</h1>
+        <p class="subtitle">
+          Dans ce projet, l'IA n'apprend pas comme un agent de reinforcement learning.
+          Elle evolue plutot comme une mini selection naturelle: plusieurs formes sont testees,
+          les meilleures font des enfants, et quelques cellules mutent au hasard.
+        </p>
+      </div>
+      <div class="badge" id="modeBadge">Algorithme genetique</div>
+    </header>
+
+    <section class="layout" aria-label="simulateur interactif">
+      <div class="workspace">
+        <div class="stage">
+          <canvas id="arena" width="960" height="600" aria-label="simulation de l'entite attaquee"></canvas>
+        </div>
+
+        <div class="legend" aria-label="legende">
+          <span class="key"><span class="swatch"></span>cellules de l'entite</span>
+          <span class="key"><span class="swatch core"></span>coeur a proteger</span>
+          <span class="key"><span class="swatch enemy"></span>glider attaquant</span>
+          <span class="key"><span class="swatch safe"></span>meilleur candidat</span>
+        </div>
+
+        <div class="controls">
+          <div class="control">
+            <label for="mutation">Mutation <strong id="mutationValue">1.5%</strong></label>
+            <input id="mutation" type="range" min="0" max="8" step="0.5" value="1.5">
+          </div>
+          <div class="control">
+            <label for="density">Densite initiale <strong id="densityValue">22%</strong></label>
+            <input id="density" type="range" min="6" max="45" step="1" value="22">
+          </div>
+          <div class="control">
+            <label for="pressure">Pression de selection <strong id="pressureValue">4</strong></label>
+            <input id="pressure" type="range" min="2" max="8" step="1" value="4">
+          </div>
+          <div class="control">
+            <label for="speed">Vitesse <strong id="speedValue">1x</strong></label>
+            <input id="speed" type="range" min="0" max="3" step="1" value="1">
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button class="primary" id="run">Lancer</button>
+          <button id="step">Une generation</button>
+          <button id="attack">Voir le test</button>
+          <button id="reset">Nouvelle population</button>
+        </div>
+
+        <section class="panel" aria-label="population">
+          <h2>Population actuelle</h2>
+          <div class="population" id="population"></div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <section class="panel">
+          <h2>Score de la generation</h2>
+          <div class="stats">
+            <div class="stat">
+              <strong id="generation">0</strong>
+              <span>generation</span>
+            </div>
+            <div class="stat">
+              <strong id="bestScore">0</strong>
+              <span>meilleur fitness</span>
+            </div>
+            <div class="stat">
+              <strong id="survival">0</strong>
+              <span>iterations survecues</span>
+            </div>
+            <div class="stat">
+              <strong id="cells">0</strong>
+              <span>cellules finales</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>La boucle du code</h2>
+          <div class="story">
+            <div class="step"><span class="dot">1</span><span><b>Population.</b> On cree plusieurs genomes: chaque genome est une liste de cellules vivantes dans un cercle de 50 x 50.</span></div>
+            <div class="step"><span class="dot">2</span><span><b>Evaluation.</b> Chaque forme est lancee dans Game of Life, avec des gliders qui arrivent regulierement.</span></div>
+            <div class="step"><span class="dot">3</span><span><b>Fitness.</b> Le score monte si le coeur reste vivant longtemps; il baisse si des cellules s'echappent ou si la forme gonfle trop.</span></div>
+            <div class="step"><span class="dot">4</span><span><b>Selection.</b> On tire quelques candidats au hasard et le meilleur du petit groupe devient parent.</span></div>
+            <div class="step"><span class="dot">5</span><span><b>Croisement + mutation.</b> Deux parents melangent leurs cellules, puis quelques cellules sont ajoutees ou retirees.</span></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h3>Formule simplifiee du fitness</h3>
+          <p class="formula">
+            Le code donne surtout des points pour la survie:
+            <code>10000 * iterations_survecues / objectif</code>.
+            Il ajoute un petit bonus pour garder des cellules dans l'entite, puis retire des points
+            si trop de cellules sortent, si tout explose, ou si le coeur central est detruit.
+          </p>
+        </section>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const GRID = 50;
+    const POPULATION_SIZE = 24;
+    const MAX_TEST_TICKS = 90;
+    const CORE = [[24, 24], [25, 24], [24, 25], [25, 25]];
+    const CORE_BUFFER = new Set();
+    const CENTER = (GRID - 1) / 2;
+    const RADIUS = GRID / 2;
+
+    for (const [cx, cy] of CORE) {
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let x = cx - 1; x <= cx + 1; x++) {
+          CORE_BUFFER.add(key(x, y));
+        }
+      }
+    }
+
+    const evolvable = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const inCircle = (x - CENTER) ** 2 + (y - CENTER) ** 2 <= RADIUS ** 2;
+        if (inCircle && !CORE_BUFFER.has(key(x, y))) evolvable.push([x, y]);
+      }
+    }
+
+    const els = {
+      arena: document.querySelector("#arena"),
+      population: document.querySelector("#population"),
+      generation: document.querySelector("#generation"),
+      bestScore: document.querySelector("#bestScore"),
+      survival: document.querySelector("#survival"),
+      cells: document.querySelector("#cells"),
+      mutation: document.querySelector("#mutation"),
+      mutationValue: document.querySelector("#mutationValue"),
+      density: document.querySelector("#density"),
+      densityValue: document.querySelector("#densityValue"),
+      pressure: document.querySelector("#pressure"),
+      pressureValue: document.querySelector("#pressureValue"),
+      speed: document.querySelector("#speed"),
+      speedValue: document.querySelector("#speedValue"),
+      run: document.querySelector("#run"),
+      step: document.querySelector("#step"),
+      attack: document.querySelector("#attack"),
+      reset: document.querySelector("#reset")
+    };
+
+    const ctx = els.arena.getContext("2d");
+    const miniCanvases = [];
+    let population = [];
+    let scored = [];
+    let generation = 0;
+    let playing = false;
+    let timer = 0;
+    let demoTick = 0;
+    let demoCells = new Set();
+    let demoSource = null;
+
+    function key(x, y) {
+      return `${x},${y}`;
+    }
+
+    function parse(cellKey) {
+      return cellKey.split(",").map(Number);
+    }
+
+    function makeGenome(density) {
+      const cells = new Set();
+      for (const [x, y] of evolvable) {
+        if (Math.random() < density) cells.add(key(x, y));
+      }
+      return cells;
+    }
+
+    function withCore(genome) {
+      const cells = new Set(genome);
+      for (const [x, y] of CORE) cells.add(key(x, y));
+      return cells;
+    }
+
+    function gliderAt(tick) {
+      const lane = Math.floor(tick / 18) % 6;
+      const x = 3 + Math.floor(tick / 6);
+      const y = 7 + lane * 5 + Math.floor(tick / 6);
+      return [[x + 1, y], [x + 2, y + 1], [x, y + 2], [x + 1, y + 2], [x + 2, y + 2]]
+        .filter(([gx, gy]) => gx >= 0 && gy >= 0 && gx < GRID && gy < GRID);
+    }
+
+    function lifeStep(cells) {
+      const counts = new Map();
+      for (const cell of cells) {
+        const [x, y] = parse(cell);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < GRID && ny < GRID) {
+              const nKey = key(nx, ny);
+              counts.set(nKey, (counts.get(nKey) || 0) + 1);
+            }
+          }
+        }
+      }
+
+      const next = new Set();
+      for (const [cell, count] of counts) {
+        if (count === 3 || (count === 2 && cells.has(cell))) next.add(cell);
+      }
+      return next;
+    }
+
+    function evaluate(genome) {
+      let cells = withCore(genome);
+      let survived = 0;
+      let maxCells = cells.size;
+      let failed = false;
+
+      for (let tick = 0; tick < MAX_TEST_TICKS; tick++) {
+        if (tick % 18 === 0) {
+          for (const [x, y] of gliderAt(tick)) cells.add(key(x, y));
+        }
+
+        cells = lifeStep(cells);
+        maxCells = Math.max(maxCells, cells.size);
+
+        const coreAlive = CORE.every(([x, y]) => cells.has(key(x, y)));
+        const outside = outsideCount(cells);
+        const outsideRatio = cells.size ? outside / cells.size : 0;
+        if (!coreAlive || outsideRatio > 0.18 || cells.size > 1100) {
+          failed = true;
+          break;
+        }
+        survived = tick + 1;
+      }
+
+      const finalEntityCells = entityCount(cells);
+      const escaped = outsideCount(cells);
+      const fitness =
+        10000 * (survived / MAX_TEST_TICKS) +
+        Math.min(finalEntityCells, 500) * 0.4 +
+        Math.min(maxCells, 700) * 0.05 -
+        Math.min(escaped, 1000) * 0.5 -
+        Math.max(0, cells.size - 600) * 0.2 -
+        (failed ? 100 : 0);
+
+      return { genome, fitness, survived, finalEntityCells, finalCells: cells, failed };
+    }
+
+    function entityCount(cells) {
+      let count = 0;
+      for (const cell of cells) {
+        const [x, y] = parse(cell);
+        if ((x - CENTER) ** 2 + (y - CENTER) ** 2 <= RADIUS ** 2) count++;
+      }
+      return count;
+    }
+
+    function outsideCount(cells) {
+      return cells.size - entityCount(cells);
+    }
+
+    function crossover(a, b) {
+      const pool = new Set([...a, ...b]);
+      const child = new Set();
+      for (const cell of pool) {
+        if (a.has(cell) && b.has(cell)) child.add(cell);
+        else if (Math.random() < 0.5 ? a.has(cell) : b.has(cell)) child.add(cell);
+      }
+      return child;
+    }
+
+    function mutate(genome, rate) {
+      const cells = new Set(genome);
+      for (const [x, y] of evolvable) {
+        if (Math.random() < rate) {
+          const cell = key(x, y);
+          if (cells.has(cell)) cells.delete(cell);
+          else cells.add(cell);
+        }
+      }
+      return cells;
+    }
+
+    function tournament() {
+      const sampleSize = Math.min(Number(els.pressure.value), scored.length);
+      let best = null;
+      for (let i = 0; i < sampleSize; i++) {
+        const candidate = scored[Math.floor(Math.random() * scored.length)];
+        if (!best || candidate.fitness > best.fitness) best = candidate;
+      }
+      return best.genome;
+    }
+
+    function nextGeneration() {
+      scored = population.map(evaluate).sort((a, b) => b.fitness - a.fitness);
+      const eliteCount = 4;
+      const next = scored.slice(0, eliteCount).map(item => new Set(item.genome));
+      const mutationRate = Number(els.mutation.value) / 100;
+
+      while (next.length < POPULATION_SIZE) {
+        const parentA = tournament();
+        const parentB = tournament();
+        next.push(mutate(crossover(parentA, parentB), mutationRate));
+      }
+
+      population = next;
+      generation++;
+      prepareDemo(scored[0]);
+      render();
+    }
+
+    function prepareDemo(best) {
+      demoSource = best;
+      demoTick = 0;
+      demoCells = withCore(best.genome);
+    }
+
+    function advanceDemo() {
+      if (!demoSource) return;
+      if (demoTick % 18 === 0) {
+        for (const [x, y] of gliderAt(demoTick)) demoCells.add(key(x, y));
+      }
+      demoCells = lifeStep(demoCells);
+      demoTick = (demoTick + 1) % MAX_TEST_TICKS;
+      if (demoTick === 0) demoCells = withCore(demoSource.genome);
+      drawArena();
+    }
+
+    function drawArena() {
+      const w = els.arena.width;
+      const h = els.arena.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#101214";
+      ctx.fillRect(0, 0, w, h);
+
+      const size = Math.floor(Math.min(w, h) / GRID);
+      const ox = Math.floor((w - size * GRID) / 2);
+      const oy = Math.floor((h - size * GRID) / 2);
+
+      ctx.strokeStyle = "#30363b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ox + (CENTER + 0.5) * size, oy + (CENTER + 0.5) * size, RADIUS * size, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(82, 182, 216, 0.07)";
+      ctx.fillRect(ox, oy, size * GRID, size * GRID);
+
+      const cells = demoCells.size ? demoCells : withCore(scored[0]?.genome || population[0]);
+      for (const cell of cells) {
+        const [x, y] = parse(cell);
+        ctx.fillStyle = CORE.some(([cx, cy]) => cx === x && cy === y) ? "#f5d44e" : "#dcead3";
+        ctx.fillRect(ox + x * size, oy + y * size, Math.max(1, size - 1), Math.max(1, size - 1));
+      }
+
+      for (const [x, y] of gliderAt(demoTick)) {
+        ctx.fillStyle = "#ec6b5f";
+        ctx.fillRect(ox + x * size, oy + y * size, Math.max(1, size - 1), Math.max(1, size - 1));
+      }
+
+      ctx.fillStyle = "rgba(241, 240, 232, 0.92)";
+      ctx.font = "700 18px system-ui, sans-serif";
+      ctx.fillText(`test visuel: iteration ${demoTick}/${MAX_TEST_TICKS}`, ox, oy + size * GRID + 28);
+    }
+
+    function drawMini(canvas, genome, isBest) {
+      const c = canvas.getContext("2d");
+      const s = canvas.width / GRID;
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      c.fillStyle = "#111315";
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      c.strokeStyle = isBest ? "#62c370" : "#3a4046";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc((CENTER + 0.5) * s, (CENTER + 0.5) * s, RADIUS * s, 0, Math.PI * 2);
+      c.stroke();
+      for (const cell of genome) {
+        const [x, y] = parse(cell);
+        c.fillStyle = "#dcead3";
+        c.fillRect(x * s, y * s, Math.max(1, s - 0.5), Math.max(1, s - 0.5));
+      }
+      c.fillStyle = "#f5d44e";
+      for (const [x, y] of CORE) c.fillRect(x * s, y * s, Math.max(1, s), Math.max(1, s));
+    }
+
+    function renderPopulation() {
+      if (!miniCanvases.length) {
+        els.population.innerHTML = "";
+        for (let i = 0; i < POPULATION_SIZE; i++) {
+          const wrap = document.createElement("div");
+          wrap.className = "mini";
+          const canvas = document.createElement("canvas");
+          canvas.width = 140;
+          canvas.height = 140;
+          wrap.appendChild(canvas);
+          els.population.appendChild(wrap);
+          miniCanvases.push({ wrap, canvas });
+        }
+      }
+
+      population.forEach((genome, index) => {
+        const isBest = index === 0;
+        miniCanvases[index].wrap.classList.toggle("best", isBest);
+        drawMini(miniCanvases[index].canvas, genome, isBest);
+      });
+    }
+
+    function renderStats() {
+      const best = scored[0] || evaluate(population[0]);
+      els.generation.textContent = String(generation);
+      els.bestScore.textContent = Math.round(best.fitness).toLocaleString("fr-FR");
+      els.survival.textContent = `${best.survived}/${MAX_TEST_TICKS}`;
+      els.cells.textContent = String(best.finalEntityCells);
+    }
+
+    function renderLabels() {
+      els.mutationValue.textContent = `${Number(els.mutation.value).toFixed(1)}%`;
+      els.densityValue.textContent = `${els.density.value}%`;
+      els.pressureValue.textContent = els.pressure.value;
+      els.speedValue.textContent = `${Math.max(1, Number(els.speed.value))}x`;
+    }
+
+    function render() {
+      renderLabels();
+      if (!scored.length) scored = population.map(evaluate).sort((a, b) => b.fitness - a.fitness);
+      renderStats();
+      renderPopulation();
+      if (!demoSource) prepareDemo(scored[0]);
+      drawArena();
+    }
+
+    function reset() {
+      const density = Number(els.density.value) / 100;
+      generation = 0;
+      population = Array.from({ length: POPULATION_SIZE }, () => makeGenome(density));
+      scored = population.map(evaluate).sort((a, b) => b.fitness - a.fitness);
+      prepareDemo(scored[0]);
+      render();
+    }
+
+    function setPlaying(next) {
+      playing = next;
+      els.run.textContent = playing ? "Pause" : "Lancer";
+      if (timer) window.clearInterval(timer);
+      if (playing) {
+        const delay = [900, 520, 260, 120][Number(els.speed.value)];
+        timer = window.setInterval(nextGeneration, delay);
+      }
+    }
+
+    els.run.addEventListener("click", () => setPlaying(!playing));
+    els.step.addEventListener("click", () => nextGeneration());
+    els.attack.addEventListener("click", () => advanceDemo());
+    els.reset.addEventListener("click", () => {
+      setPlaying(false);
+      reset();
+    });
+
+    for (const input of [els.mutation, els.density, els.pressure, els.speed]) {
+      input.addEventListener("input", () => {
+        renderLabels();
+        if (input === els.speed && playing) setPlaying(true);
+      });
+    }
+
+    window.addEventListener("resize", drawArena);
+    reset();
+    window.setInterval(() => {
+      if (!playing) advanceDemo();
+    }, 420);
+  </script>
+</body>
+</html>
