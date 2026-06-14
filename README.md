@@ -31,6 +31,36 @@ Run the default 1000 iteration challenge:
 python3 -m life_evolver evolve --generations 40 --population 48 --iterations 1000
 ```
 
+Run motif/MAP-Elites search:
+
+```bash
+python3 -m life_evolver evolve-motifs --generations 200 --population 128 --iterations 1000
+```
+
+Run cell-level MAP-Elites search, optionally seeded from a previous best genome:
+
+```bash
+python3 -m life_evolver evolve-qd --seed-genome artifacts/strict-1000-survived-138/best.json
+```
+
+Run a lineage-aware score where attacker cells do not count against body coherence:
+
+```bash
+python3 -m life_evolver evolve-qd --lineage-scoring --seed-genome artifacts/cell-qd-seeded-71/best.json
+```
+
+Run staged curriculum training:
+
+```bash
+python3 -m life_evolver evolve-curriculum --lineage-scoring
+```
+
+Run against deterministic random glider lanes:
+
+```bash
+python3 -m life_evolver evolve-qd --lineage-scoring --random-attack --attack-seed 123
+```
+
 Evaluate and render a saved genome:
 
 ```bash

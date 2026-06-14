@@ -138,6 +138,17 @@ class EvaluationTests(unittest.TestCase):
                 arena_width=50,
                 arena_height=40,
                 entity_diameter=16,
+                glider_period=7,
+                max_outside_ratio=1.0,
+                max_live_cells=10_000,
+                random_attack=True,
+                attack_seed=123,
+            ),
+            ChallengeConfig(
+                iterations=20,
+                arena_width=50,
+                arena_height=40,
+                entity_diameter=16,
                 glider_period=0,
                 max_outside_ratio=1.0,
                 max_live_cells=10_000,
@@ -158,6 +169,87 @@ class EvaluationTests(unittest.TestCase):
                     compiled_result.to_dict(),
                     python_result.to_dict(),
                 )
+
+    def test_lineage_scoring_does_not_count_attacker_as_body_escape(self):
+        if simulation.evaluate_compiled is None:
+            self.skipTest("compiled evaluator unavailable")
+
+        normal = ChallengeConfig(
+            iterations=20,
+            arena_width=80,
+            arena_height=60,
+            entity_diameter=20,
+            glider_period=5,
+            max_outside_ratio=0.1,
+            max_live_cells=10_000,
+        )
+        lineage = ChallengeConfig(
+            iterations=20,
+            arena_width=80,
+            arena_height=60,
+            entity_diameter=20,
+            glider_period=5,
+            max_outside_ratio=0.1,
+            max_live_cells=10_000,
+            lineage_scoring=True,
+        )
+
+        normal_result = evaluate_genome(Genome(frozenset()), normal)
+        lineage_result = evaluate_genome(Genome(frozenset()), lineage)
+
+        self.assertEqual(normal_result.failure_reason, "outside_ratio_exceeded")
+        self.assertGreater(lineage_result.survived_iterations, normal_result.survived_iterations)
+        self.assertEqual(lineage_result.outside_ratio, 0.0)
+
+    def test_random_attack_lanes_are_seeded_and_deterministic(self):
+        first = ChallengeConfig(
+            arena_height=80,
+            entity_diameter=30,
+            glider_period=5,
+            random_attack=True,
+            attack_seed=11,
+        )
+        same = ChallengeConfig(
+            arena_height=80,
+            entity_diameter=30,
+            glider_period=5,
+            random_attack=True,
+            attack_seed=11,
+        )
+        different = ChallengeConfig(
+            arena_height=80,
+            entity_diameter=30,
+            glider_period=5,
+            random_attack=True,
+            attack_seed=12,
+        )
+
+        first_lanes = [simulation._glider_lane(iteration * 5, first) for iteration in range(8)]
+        same_lanes = [simulation._glider_lane(iteration * 5, same) for iteration in range(8)]
+        different_lanes = [
+            simulation._glider_lane(iteration * 5, different) for iteration in range(8)
+        ]
+
+        self.assertEqual(first_lanes, same_lanes)
+        self.assertNotEqual(first_lanes, different_lanes)
+
+    def test_min_entity_cells_prevents_empty_core_success(self):
+        config = ChallengeConfig(
+            iterations=20,
+            arena_width=80,
+            arena_height=60,
+            entity_diameter=20,
+            glider_period=5,
+            max_outside_ratio=0.1,
+            max_live_cells=10_000,
+            lineage_scoring=True,
+            random_attack=True,
+            attack_seed=99,
+            min_entity_cells=8,
+        )
+        result = evaluate_genome(Genome(frozenset()), config)
+        self.assertTrue(result.failed)
+        self.assertEqual(result.failure_reason, "body_too_small")
 
 
 if __name__ == "__main__":

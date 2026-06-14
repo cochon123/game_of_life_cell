@@ -10,13 +10,17 @@ try:
         FAILURE_MAX_LIVE_CELLS_EXCEEDED,
         FAILURE_OUTSIDE_RATIO_EXCEEDED,
         FAILURE_STABLE_CORE_MODIFIED,
+        FAILURE_BODY_TOO_SMALL,
         evaluate_compiled,
+        evaluate_lineage_compiled,
     )
 except ImportError:  # pragma: no cover - exercised only when optional deps are absent.
     evaluate_compiled = None
+    evaluate_lineage_compiled = None
     FAILURE_MAX_LIVE_CELLS_EXCEEDED = 3
     FAILURE_OUTSIDE_RATIO_EXCEEDED = 2
     FAILURE_STABLE_CORE_MODIFIED = 1
+    FAILURE_BODY_TOO_SMALL = 4
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,10 @@ class ChallengeConfig:
     render_every: int = 0
     max_live_cells: int = 5000
     max_outside_ratio: float = 0.10
+    lineage_scoring: bool = False
+    random_attack: bool = False
+    attack_seed: int = 0
+    min_entity_cells: int = 0
 
 
 @dataclass(frozen=True)
@@ -114,6 +122,9 @@ def evaluate_genome(genome: Genome, config: ChallengeConfig) -> EvaluationResult
     final_entity_cells = len(live_cells & entity_zone)
     escaped_cells = len(live_cells - entity_zone)
     outside_ratio = _outside_ratio(live_cells, entity_zone)
+    if not failed and final_entity_cells < config.min_entity_cells:
+        failed = True
+        failure_reason = "body_too_small"
     fitness = _fitness(
         survived_iterations=survived_iterations,
         final_entity_cells=final_entity_cells,
@@ -137,6 +148,9 @@ def evaluate_genome(genome: Genome, config: ChallengeConfig) -> EvaluationResult
 
 
 def _evaluate_genome_compiled(genome: Genome, config: ChallengeConfig) -> EvaluationResult:
+    compiled_evaluator = evaluate_lineage_compiled if config.lineage_scoring else evaluate_compiled
+    if compiled_evaluator is None:
+        raise RuntimeError("compiled evaluator is required for lineage scoring")
     (
         survived_iterations,
         final_entity_cells,
@@ -145,7 +159,7 @@ def _evaluate_genome_compiled(genome: Genome, config: ChallengeConfig) -> Evalua
         total_live_cells,
         failure_code,
         outside_ratio,
-    ) = evaluate_compiled(
+    ) = compiled_evaluator(
         genome.cells,
         config.iterations,
         config.arena_width,
@@ -154,6 +168,9 @@ def _evaluate_genome_compiled(genome: Genome, config: ChallengeConfig) -> Evalua
         config.glider_period,
         config.max_live_cells,
         config.max_outside_ratio,
+        config.random_attack,
+        config.attack_seed,
+        config.min_entity_cells,
     )
     failed = failure_code != 0
     failure_reason = _compiled_failure_reason(failure_code)
@@ -186,6 +203,8 @@ def _compiled_failure_reason(failure_code: int) -> str:
         return "outside_ratio_exceeded"
     if failure_code == FAILURE_MAX_LIVE_CELLS_EXCEEDED:
         return "max_live_cells_exceeded"
+    if failure_code == FAILURE_BODY_TOO_SMALL:
+        return "body_too_small"
     return ""
 
 
@@ -255,10 +274,14 @@ def advance_once(
     config: ChallengeConfig,
 ) -> frozenset[Cell]:
     if config.glider_period and iteration % config.glider_period == 0:
-        live_cells = live_cells | _attacking_glider(
-            x=4,
-            y=_glider_lane(iteration, config),
-        )
+        if config.random_attack:
+            live_cells = live_cells | _random_attacking_glider(iteration, config)
+        else:
+            live_cells = live_cells | _attacking_glider(
+                x=4,
+                y=_glider_lane(iteration, config),
+                direction="se",
+            )
     return step(live_cells, config.arena_width, config.arena_height)
 
 
@@ -289,21 +312,80 @@ def _rect_zone(left: int, top: int, width: int, height: int) -> frozenset[Cell]:
     )
 
 
-def _attacking_glider(x: int, y: int) -> frozenset[Cell]:
-    # This orientation moves down and right, crossing the entity footprint.
-    return frozenset(
-        {
-            (x + 1, y),
-            (x + 2, y + 1),
-            (x, y + 2),
-            (x + 1, y + 2),
-            (x + 2, y + 2),
-        }
-    )
+def _attacking_glider(x: int, y: int, direction: str) -> frozenset[Cell]:
+    patterns = {
+        "se": ((1, 0), (2, 1), (0, 2), (1, 2), (2, 2)),
+        "sw": ((1, 0), (0, 1), (2, 2), (1, 2), (0, 2)),
+        "ne": ((1, 2), (2, 1), (0, 0), (1, 0), (2, 0)),
+        "nw": ((1, 2), (0, 1), (2, 0), (1, 0), (0, 0)),
+    }
+    return frozenset((x + dx, y + dy) for dx, dy in patterns[direction])
+
+
+def _random_attacking_glider(iteration: int, config: ChallengeConfig) -> frozenset[Cell]:
+    launch_index = iteration // config.glider_period
+    entity_left, entity_top = entity_origin(config)
+    entity_center_x = entity_left + config.entity_diameter // 2
+    entity_center_y = entity_top + config.entity_diameter // 2
+    side = _seeded_u32(config.attack_seed, launch_index) % 4
+    lane_value = _seeded_u32(config.attack_seed ^ 0xA5A5A5A5, launch_index)
+
+    if side == 0:
+        top = max(1, entity_top - 24)
+        bottom = min(config.arena_height - 4, entity_top + config.entity_diameter - 3)
+        y = top + lane_value % max(1, bottom - top + 1)
+        return _attacking_glider(4, y, "se" if y <= entity_center_y else "ne")
+    if side == 1:
+        top = max(1, entity_top - 24)
+        bottom = min(config.arena_height - 4, entity_top + config.entity_diameter - 3)
+        y = top + lane_value % max(1, bottom - top + 1)
+        return _attacking_glider(config.arena_width - 7, y, "sw" if y <= entity_center_y else "nw")
+    if side == 2:
+        left = max(1, entity_left - 24)
+        right = min(config.arena_width - 4, entity_left + config.entity_diameter - 3)
+        x = left + lane_value % max(1, right - left + 1)
+        return _attacking_glider(x, 4, "se" if x <= entity_center_x else "sw")
+
+    left = max(1, entity_left - 24)
+    right = min(config.arena_width - 4, entity_left + config.entity_diameter - 3)
+    x = left + lane_value % max(1, right - left + 1)
+    return _attacking_glider(x, config.arena_height - 7, "ne" if x <= entity_center_x else "nw")
 
 
 def _glider_lane(iteration: int, config: ChallengeConfig) -> int:
     entity_top = (config.arena_height - config.entity_diameter) // 2
+    if config.random_attack:
+        launch_index = iteration // config.glider_period
+        return _random_glider_lane(
+            launch_index,
+            config.attack_seed,
+            config.arena_height,
+            entity_top,
+            config.entity_diameter,
+        )
     lane_count = max(1, config.entity_diameter // 8)
     lane = (iteration // config.glider_period) % lane_count
     return max(1, entity_top - 24 + lane * 6)
+
+
+def _random_glider_lane(
+    launch_index: int,
+    attack_seed: int,
+    arena_height: int,
+    entity_top: int,
+    entity_diameter: int,
+) -> int:
+    top = max(1, entity_top - 24)
+    bottom = min(arena_height - 4, entity_top + entity_diameter - 3)
+    if bottom <= top:
+        return top
+    value = _seeded_u32(attack_seed, launch_index)
+    return top + value % (bottom - top + 1)
+
+
+def _seeded_u32(seed: int, index: int) -> int:
+    value = (seed & 0xFFFFFFFF) ^ ((index + 1) * 0x9E3779B9)
+    value = (value ^ (value >> 16)) * 0x7FEB352D
+    value = (value ^ (value >> 15)) * 0x846CA68B
+    value = value ^ (value >> 16)
+    return value & 0xFFFFFFFF
